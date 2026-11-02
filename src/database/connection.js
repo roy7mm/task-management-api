@@ -1,54 +1,80 @@
-const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const fs = require('fs');
 const config = require('../config/env');
 
-// Ensure database directory exists if a file path is specified
-const dbFilePath = path.isAbsolute(config.dbPath)
-  ? config.dbPath
-  : path.resolve(__dirname, '../../', config.dbPath);
+let dbType = config.databaseUrl ? 'postgres' : 'sqlite';
+let sqliteInstance = null;
+let pgPoolInstance = null;
 
-const dbDir = path.dirname(dbFilePath);
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
-}
+// Initialize PostgreSQL pool if DATABASE_URL is set
+if (dbType === 'postgres') {
+  const { Pool } = require('pg');
+  const isSslRequired = !config.databaseUrl.includes('localhost') && !config.databaseUrl.includes('127.0.0.1');
 
-let dbInstance = null;
+  pgPoolInstance = new Pool({
+    connectionString: config.databaseUrl,
+    ssl: isSslRequired ? { rejectUnauthorized: false } : false
+  });
 
-/**
- * Returns the SQLite database instance and configures PRAGMA settings.
- */
-function getDatabase() {
-  if (!dbInstance) {
-    dbInstance = new sqlite3.Database(dbFilePath, (err) => {
-      if (err) {
-        console.error('Failed to connect to SQLite database:', err.message);
-      } else {
-        if (config.nodeEnv !== 'test') {
-          console.log(`Connected to SQLite database at: ${dbFilePath}`);
-        }
-      }
-    });
+  if (config.nodeEnv !== 'test') {
+    console.log('Database Mode: PostgreSQL (DATABASE_URL detected)');
+  }
+} else {
+  // Ensure database directory exists for SQLite
+  const dbFilePath = path.isAbsolute(config.dbPath)
+    ? config.dbPath
+    : path.resolve(__dirname, '../../', config.dbPath);
 
-    // Enable SQLite foreign key constraints
-    dbInstance.run('PRAGMA foreign_keys = ON;', (err) => {
-      if (err) {
-        console.error('Error enabling foreign keys:', err.message);
-      }
-    });
+  const dbDir = path.dirname(dbFilePath);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
   }
 
-  return dbInstance;
+  const sqlite3 = require('sqlite3').verbose();
+  sqliteInstance = new sqlite3.Database(dbFilePath, (err) => {
+    if (err) {
+      console.error('Failed to connect to SQLite database:', err.message);
+    } else {
+      if (config.nodeEnv !== 'test') {
+        console.log(`Database Mode: SQLite (${dbFilePath})`);
+      }
+    }
+  });
+
+  sqliteInstance.run('PRAGMA foreign_keys = ON;', (err) => {
+    if (err) {
+      console.error('Error enabling foreign keys:', err.message);
+    }
+  });
+}
+
+/**
+ * Converts ? placeholders to $1, $2, $3 for PostgreSQL.
+ */
+function toPgSql(sql) {
+  let index = 1;
+  return sql.replace(/\?/g, () => `$${index++}`);
 }
 
 /**
  * Executes a SQL query that doesn't return rows (INSERT, UPDATE, DELETE).
- * Returns a promise resolving to { lastID, changes }.
+ * Returns { lastID, changes }.
  */
-function run(sql, params = []) {
-  const db = getDatabase();
+async function run(sql, params = []) {
+  if (dbType === 'postgres') {
+    let pgSql = toPgSql(sql);
+    const isInsert = /^\s*insert\s+into/i.test(sql);
+    if (isInsert && !/returning/i.test(sql)) {
+      pgSql += ' RETURNING id';
+    }
+
+    const res = await pgPoolInstance.query(pgSql, params);
+    const lastID = res.rows && res.rows[0] && res.rows[0].id ? res.rows[0].id : null;
+    return { lastID, changes: res.rowCount || 0 };
+  }
+
   return new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
+    sqliteInstance.run(sql, params, function (err) {
       if (err) {
         reject(err);
       } else {
@@ -61,14 +87,19 @@ function run(sql, params = []) {
 /**
  * Executes a SQL query and returns the first row.
  */
-function get(sql, params = []) {
-  const db = getDatabase();
+async function get(sql, params = []) {
+  if (dbType === 'postgres') {
+    const pgSql = toPgSql(sql);
+    const res = await pgPoolInstance.query(pgSql, params);
+    return res.rows[0] || null;
+  }
+
   return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
+    sqliteInstance.get(sql, params, (err, row) => {
       if (err) {
         reject(err);
       } else {
-        resolve(row);
+        resolve(row || null);
       }
     });
   });
@@ -77,10 +108,15 @@ function get(sql, params = []) {
 /**
  * Executes a SQL query and returns all matching rows.
  */
-function all(sql, params = []) {
-  const db = getDatabase();
+async function all(sql, params = []) {
+  if (dbType === 'postgres') {
+    const pgSql = toPgSql(sql);
+    const res = await pgPoolInstance.query(pgSql, params);
+    return res.rows || [];
+  }
+
   return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
+    sqliteInstance.all(sql, params, (err, rows) => {
       if (err) {
         reject(err);
       } else {
@@ -93,27 +129,35 @@ function all(sql, params = []) {
 /**
  * Closes the database connection.
  */
-function close() {
-  return new Promise((resolve, reject) => {
-    if (dbInstance) {
-      dbInstance.close((err) => {
+async function close() {
+  if (dbType === 'postgres' && pgPoolInstance) {
+    await pgPoolInstance.end();
+    pgPoolInstance = null;
+    return;
+  }
+
+  if (sqliteInstance) {
+    return new Promise((resolve, reject) => {
+      sqliteInstance.close((err) => {
         if (err) {
           reject(err);
         } else {
-          dbInstance = null;
+          sqliteInstance = null;
           resolve();
         }
       });
-    } else {
-      resolve();
-    }
-  });
+    });
+  }
+}
+
+function getDatabaseType() {
+  return dbType;
 }
 
 module.exports = {
-  getDatabase,
   run,
   get,
   all,
-  close
+  close,
+  getDatabaseType
 };

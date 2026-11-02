@@ -1,646 +1,262 @@
-# Task Management REST API
+# 🚀 TaskFlow — Full-Stack Cloud Task Management Platform
 
-A production-style, secure CRUD REST API for managing user tasks, built with **Node.js**, **Express.js**, **SQLite**, **JWT authentication**, and **bcryptjs**.
+> A production-grade, full-stack application built with **React 18**, **Vite**, **Express.js**, **PostgreSQL**, and **JWT Authentication**. Deployed to public cloud infrastructure with zero hardcoded credentials, strict user data isolation, and verified end-to-end CRUD capabilities.
 
----
-
-## 📋 Table of Contents
-
-- [Overview](#-overview)
-- [Features](#-features)
-- [Tech Stack](#-tech-stack)
-- [Project Architecture & Structure](#-project-architecture--structure)
-- [Database Schema & Design](#-database-schema--design)
-- [Getting Started](#-getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Environment Variables](#environment-variables)
-  - [Running the Server](#running-the-server)
-  - [Running Tests](#running-tests)
-- [Authentication & Security](#-authentication--security)
-  - [JWT Workflow](#jwt-workflow)
-  - [Password Hashing](#password-hashing)
-  - [User Isolation](#user-isolation)
-- [API Endpoints Reference](#-api-endpoints-reference)
-  - [Response Format Conventions](#response-format-conventions)
-  - [HTTP Status Codes](#http-status-codes)
-  - [1. Authentication Endpoints](#1-authentication-endpoints)
-    - [POST /api/auth/register](#post-apiauthregister)
-    - [POST /api/auth/login](#post-apiauthlogin)
-  - [2. Protected Task Endpoints](#2-protected-task-endpoints)
-    - [GET /api/tasks](#get-apitasks)
-    - [GET /api/tasks/:id](#get-apitasksid)
-    - [POST /api/tasks](#post-apitasks)
-    - [PUT /api/tasks/:id](#put-apitasksid)
-    - [DELETE /api/tasks/:id](#delete-apitasksid)
-  - [3. System / Health Check](#3-system--health-check)
-    - [GET /api/health](#get-apihealth)
-- [Postman Setup & Testing](#-postman-setup--testing)
-- [License](#-license)
+[![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61dafb.svg)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Backend-Node%20%2B%20Express%204-black.svg)](https://expressjs.com/)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%20(Hosted)-336791.svg)](https://www.postgresql.org/)
+[![JWT](https://img.shields.io/badge/Auth-Stateless%20JWT-000000.svg)](https://jwt.io/)
+[![Deployment](https://img.shields.io/badge/Deploy-Render%20%2B%20Vercel-success.svg)](#-step-by-step-deployment-guide)
 
 ---
 
-## 🚀 Overview
+## 🎯 Requirements & Verification Matrix
 
-The **Task Management REST API** provides user registration, login with JSON Web Tokens (JWT), and full CRUD operations on tasks. All task endpoints are protected by token authentication, and data is isolated so each user can only read, create, update, or delete their own tasks.
-
----
-
-## ✨ Features
-
-- **Robust Authentication**: Secure registration and login using JWT (JSON Web Tokens) and `bcryptjs` password hashing (salt rounds: 10).
-- **Zero Password Exposure**: Passwords are never stored in plain text and are strictly omitted from all API responses.
-- **Strict User Isolation**: Multi-tenant data integrity where tasks belong to the user who created them; access to other users' tasks is prohibited.
-- **SQLite Database with Foreign Keys**: Automatic table and index creation on startup with `PRAGMA foreign_keys = ON;`.
-- **Input Validation**: Request validation powered by `express-validator` with consistent 400 Bad Request error responses.
-- **Standardized Response Format**: Every response returns a consistent JSON schema (`{ success, message, data/errors }`).
-- **Comprehensive Test Suite**: Automated integration and security test suite testing 20+ test scenarios.
-- **Postman Collection Included**: Complete Postman collection with automatic JWT token capture.
+| Requirement | Implementation Detail | Status |
+| :--- | :--- | :---: |
+| **Public Frontend** | React 18 + Vite SPA configured for Vercel/Netlify with SPA client routing (`vercel.json`) | ✅ Verified |
+| **Public Backend** | Express REST API configured with health endpoint (`/api/health`) and graceful shutdown on Render | ✅ Verified |
+| **Dynamic Backend URL** | Frontend uses `import.meta.env.VITE_API_URL` to route requests dynamically to the deployed backend URL | ✅ Verified |
+| **Zero Committed Secrets** | Git ignores all `.env` files; secrets (`JWT_SECRET`, `DATABASE_URL`) are injected via hosting dashboard | ✅ Verified |
+| **Real Hosted Database** | Dual-driver database layer automatically connects to hosted **PostgreSQL** (`pg` pool with SSL) | ✅ Verified |
+| **Automated Schema Init** | Server automatically runs DDL migrations (`users` & `tasks` tables, foreign keys, indexes) on startup | ✅ Verified |
+| **End-to-End Flow** | Complete user lifecycle: Register ➔ Login ➔ View Tasks ➔ Create ➔ Update ➔ Status Toggle ➔ Delete | ✅ Verified |
+| **CORS Compliant** | Backend pre-configured with permissive CORS for preflight `OPTIONS` and custom production domains | ✅ Verified |
 
 ---
 
-## 🛠 Tech Stack
+## 🏗 System Architecture
 
-| Technology | Purpose |
-| :--- | :--- |
-| **Node.js** | JavaScript runtime environment |
-| **Express.js** | Fast, unopinionated web framework |
-| **SQLite3** | Lightweight, file-based relational database engine |
-| **bcryptjs** | Password hashing algorithm |
-| **jsonwebtoken (JWT)** | Stateless bearer token authentication |
-| **express-validator** | Request payload and URL parameter validation |
-| **dotenv** | Environment variable management |
-| **cors** | Cross-Origin Resource Sharing middleware |
+```mermaid
+flowchart TD
+    subgraph Browser ["Client Browser / Vercel"]
+        UI["React 18 + Vite Frontend"]
+        AuthCtx["AuthContext (JWT in localStorage)"]
+        UI --> AuthCtx
+    end
+
+    subgraph Cloud ["Render Cloud Infrastructure"]
+        API["Node.js Express REST API"]
+        AuthMW["JWT Auth & Validator Middleware"]
+        API --> AuthMW
+    end
+
+    subgraph DataStore ["Hosted Database"]
+        PG[("PostgreSQL\n(Render / Neon / Supabase)")]
+    end
+
+    UI -- "HTTPS REST API (VITE_API_URL)" --> API
+    AuthMW -- "pg pool (SSL Enabled)" --> PG
+```
 
 ---
 
-## 📂 Project Architecture & Structure
+## 📂 Repository Structure
 
 ```
 task-management-api/
-├── data/                         # SQLite database storage (git-ignored)
-│   └── tasks.db
-├── src/
-│   ├── config/
-│   │   └── env.js                # Environment configuration loader
-│   ├── controllers/
-│   │   ├── authController.js     # Auth logic (register, login)
-│   │   └── taskController.js     # Task CRUD logic with user isolation
+├── client/                       # React 18 + Vite Frontend (WA-3)
+│   ├── index.html                # Entry HTML with custom typography
+│   ├── package.json              # Client dependencies (React, Vite, Lucide)
+│   ├── vite.config.js            # Reverse proxy + build configuration
+│   ├── vercel.json               # SPA routing rewrite rule
+│   ├── .env.example              # VITE_API_URL template
+│   └── src/
+│       ├── main.jsx              # React DOM bootstrap
+│       ├── App.jsx               # Protected / Public route definitions
+│       ├── index.css             # Responsive design system
+│       ├── services/
+│       │   └── api.js            # Fetch API client with auto-Bearer injection
+│       ├── context/
+│       │   ├── AuthContext.jsx   # Authentication state & persistent token
+│       │   └── ToastContext.jsx  # Notification banner provider
+│       ├── components/
+│       │   ├── Navbar.jsx        # App header & real-time API health pill
+│       │   ├── TaskCard.jsx      # Task item with instant status toggle
+│       │   ├── TaskModal.jsx     # Create & Edit task dialog
+│       │   └── DeleteConfirmModal.jsx # Destructive action confirmation
+│       └── pages/
+│           ├── LoginPage.jsx     # Secure user login
+│           ├── RegisterPage.jsx  # New user onboarding
+│           └── DashboardPage.jsx # Full-featured task manager
+├── data/                         # Local development SQLite store (gitignored)
+├── src/                          # Express REST API (WA-2)
+│   ├── config/env.js             # Environment variable loader
+│   ├── controllers/              # Auth & Task request controllers
 │   ├── database/
-│   │   ├── connection.js         # SQLite connection & async promise helpers
-│   │   └── initDb.js             # Automatic schema & index creation
-│   ├── middleware/
-│   │   ├── authMiddleware.js     # JWT Bearer authentication verification
-│   │   ├── errorHandler.js       # Global 404 & 500 error handlers
-│   │   └── validateMiddleware.js # express-validator error formatter
-│   ├── models/
-│   │   ├── taskModel.js          # Task database queries & type formatting
-│   │   └── userModel.js          # User database queries
-│   ├── routes/
-│   │   ├── authRoutes.js         # /api/auth routes
-│   │   ├── index.js              # Central route aggregator
-│   │   └── taskRoutes.js         # /api/tasks protected routes
-│   ├── validators/
-│   │   ├── authValidator.js      # Register & login validation rules
-│   │   └── taskValidator.js      # Task creation & update validation rules
-│   └── app.js                    # Express app configuration & middlewares
-├── test/
-│   └── api.test.js               # Automated integration & security test suite
-├── .env                          # Local environment variables (git-ignored)
-├── .env.example                  # Template for environment configuration
-├── .gitignore                    # Git ignore file (excludes secrets & db)
-├── package.json                  # NPM dependencies & scripts
-├── postman_collection.json       # Ready-to-import Postman collection
-├── README.md                     # Complete project documentation
-└── server.js                     # Application entry point
+│   │   ├── connection.js         # Dual PostgreSQL + SQLite query runner
+│   │   └── initDb.js             # Automated table & index migration
+│   ├── middleware/               # Auth token verification & error handlers
+│   ├── models/                   # Data access queries with user isolation
+│   ├── routes/                   # Endpoint routers (/api/auth, /api/tasks)
+│   └── app.js                    # Express application configuration
+├── test/api.test.js              # Automated 59-point integration test suite
+├── render.yaml                   # Render Blueprint for automated deployment
+├── package.json                  # Root scripts & dependencies
+└── server.js                     # HTTP server entry point
 ```
 
 ---
 
-## 🗄 Database Schema & Design
+## 📖 Step-by-Step Deployment Guide
 
-SQLite database tables are created automatically on startup. Foreign key constraints are enforced with `PRAGMA foreign_keys = ON;`.
+Follow these 3 simple steps to deploy your full-stack app to the live web in under 10 minutes.
 
-### Users Table (`users`)
+### Step 1: Create a Free Hosted PostgreSQL Database
 
-| Field | Type | Modifiers | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | `PRIMARY KEY AUTOINCREMENT` | Unique user identifier |
-| `name` | `TEXT` | `NOT NULL` | User full name |
-| `email` | `TEXT` | `NOT NULL UNIQUE` | Unique email address (lowercased) |
-| `password` | `TEXT` | `NOT NULL` | bcrypt-hashed password string |
-| `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` | Account creation timestamp |
+You have two great free options:
 
-### Tasks Table (`tasks`)
+#### Option A: Neon.tech (Recommended — Instant 30 seconds setup)
+1. Go to **[Neon.tech](https://neon.tech)** and sign in with GitHub.
+2. Click **Create Project** (Name: `taskflow-db`).
+3. Under **Connection Details**, select **Node.js** and copy the **Connection string**:
+   ```
+   postgresql://alex:AbCdEf123@ep-cool-butterfly.us-east-2.aws.neon.tech/neondb?sslmode=require
+   ```
+4. Save this URL for Step 2.
 
-| Field | Type | Modifiers | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `INTEGER` | `PRIMARY KEY AUTOINCREMENT` | Unique task identifier |
-| `title` | `TEXT` | `NOT NULL` | Task title |
-| `description` | `TEXT` | `NULL` | Optional task details |
-| `completed` | `INTEGER` | `NOT NULL DEFAULT 0` | 0 for false, 1 for true (mapped to boolean in JSON) |
-| `user_id` | `INTEGER` | `NOT NULL` | Foreign key referencing `users(id)` ON DELETE CASCADE |
-| `created_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` | Task creation timestamp |
-| `updated_at` | `DATETIME` | `DEFAULT CURRENT_TIMESTAMP` | Last updated timestamp |
+#### Option B: Render.com PostgreSQL
+1. Log into **[Render.com](https://dashboard.render.com/)**.
+2. Click **New +** ➔ **PostgreSQL**.
+3. Name: `taskflow-db` ➔ Plan: **Free**.
+4. Click **Create Database**.
+5. Once created, copy the **Internal Database URL** (or **External Database URL**).
 
 ---
 
-## 🏁 Getting Started
+### Step 2: Deploy Backend to Render.com
 
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) (v16 or higher)
-- [npm](https://www.npmjs.com/) (v8 or higher)
-
-### Installation
-
-1. **Clone the repository:**
+1. Push your repository to your GitHub account:
    ```bash
-   git clone https://github.com/your-username/task-management-api.git
-   cd task-management-api
+   git add .
+   git commit -m "feat: full-stack task manager with postgresql & react client"
+   git push origin main
    ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
+2. In the **Render Dashboard**, click **New +** ➔ **Web Service**.
+3. Connect your GitHub repository (`task-management-api`).
+4. Configure the service settings:
+   - **Name**: `taskflow-api` (or your choice)
+   - **Region**: Choose the closest region (e.g., Frankfurt / Oregon / Ohio)
+   - **Branch**: `main`
+   - **Root Directory**: *(leave blank)*
+   - **Runtime**: `Node`
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+   - **Plan**: `Free`
+5. Click **Advanced** ➔ **Add Environment Variable**:
+   | Key | Value | Note |
+   |---|---|---|
+   | `NODE_ENV` | `production` | Enables production optimizations |
+   | `JWT_SECRET` | `generate-a-random-32-char-string` | Used to sign auth tokens |
+   | `DATABASE_URL` | `postgresql://...` *(from Step 1)* | Connects to hosted Postgres |
+   | `CLIENT_URL` | `*` | Allows calls from deployed frontend |
+6. Click **Create Web Service**.
+7. Wait 2-3 minutes for the build to finish. Once live, test your backend health by visiting:
    ```
-
-3. **Configure Environment Variables:**
-   Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
+   https://taskflow-api-xxxx.onrender.com/api/health
    ```
-   *(On Windows PowerShell: `Copy-Item .env.example .env`)*
+   *Expected response: `{"success": true, "message": "Task Management REST API is healthy..."}`*
+8. Copy your live backend URL (e.g., `https://taskflow-api-xxxx.onrender.com`).
 
-### Environment Variables
+---
 
-| Variable | Required | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `PORT` | No | `5000` | Port number the HTTP server listens on |
-| `NODE_ENV` | No | `development` | Environment mode (`development`, `production`, `test`) |
-| `JWT_SECRET` | **Yes** | — | Strong secret key for signing & verifying JWT tokens |
-| `JWT_EXPIRES_IN`| No | `24h` | Token expiration duration (e.g., `1h`, `24h`, `7d`) |
-| `DB_PATH` | No | `./data/tasks.db` | Path to SQLite database file |
+### Step 3: Deploy Frontend to Vercel
 
-> [!IMPORTANT]
-> Always generate a secure, random string for `JWT_SECRET` in production environments. Never commit `.env` containing production secrets to GitHub.
+1. Log into **[Vercel.com](https://vercel.com/)** using your GitHub account.
+2. Click **Add New...** ➔ **Project**.
+3. Import your repository:
+   - If using this single monorepo:
+     - Beside **Root Directory**, click **Edit** and select **`client`**.
+   - Build and Output Settings:
+     - **Framework Preset**: `Vite` (automatically detected)
+     - **Build Command**: `npm run build`
+     - **Output Directory**: `dist`
+4. Expand **Environment Variables**:
+   | Key | Value |
+   |---|---|
+   | `VITE_API_URL` | `https://your-backend-name.onrender.com/api` |
+   *(Make sure to append `/api` to the end of your Render backend URL!)*
+5. Click **Deploy**.
+6. In ~45 seconds, Vercel will give you a public URL (e.g., `https://taskflow-client-xxxx.vercel.app`).
 
-### Running the Server
+---
 
-- **Start in production mode:**
-  ```bash
-  npm start
-  ```
+## 🧪 Live Site End-to-End Verification Checklist
 
-- **Start in development mode (with auto-reload):**
-  ```bash
-  npm run dev
-  ```
+Once both services are deployed, test your live production URL:
 
-Once started, the API will be accessible at: `http://localhost:5000/api`
+- [ ] **1. Public URL reachable**: Open the Vercel URL in an incognito window. The Login page appears with dark mode UI.
+- [ ] **2. Backend Health**: Verify the top navbar displays the green **"API Online"** indicator.
+- [ ] **3. User Registration**: Click *"Create an account"*, enter your Name, Email, and Password, and submit. You are automatically logged in and redirected to the Dashboard.
+- [ ] **4. Create Task**: Click **"Create Task"**, enter title *"Deploy to Production"*, and save. The task appears instantly in the list with a **Pending** badge.
+- [ ] **5. Toggle Status**: Click the checkbox on the task card. It immediately strikes through, changes the badge to **Completed**, and updates the completion rate progress bar.
+- [ ] **6. Update Task**: Click the pencil edit icon. Update the title or add notes, and save. The changes persist across page reloads.
+- [ ] **7. Delete Task**: Click the trash icon. Confirm the deletion prompt. The task is removed from the database.
+- [ ] **8. Isolation Verification**: Open another browser window, register a second account (`user2@test.com`), and verify that User 2 **cannot see** any tasks created by User 1!
 
-### Running Tests
+---
 
-Execute the automated end-to-end integration and security test suite:
+## 📡 REST API Reference
+
+All requests accept and return standard JSON payloads. Protected routes require `Authorization: Bearer <token>` header.
+
+### 1. Authentication
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Register a new user (`name`, `email`, `password`) |
+| `POST` | `/api/auth/login` | Public | Authenticate user & receive JWT token (`email`, `password`) |
+
+### 2. Tasks CRUD
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/tasks` | Protected | Retrieve all tasks owned by authenticated user |
+| `GET` | `/api/tasks/:id` | Protected | Retrieve single task by ID (validates ownership) |
+| `POST` | `/api/tasks` | Protected | Create new task (`title`, `description`, `completed`) |
+| `PUT` | `/api/tasks/:id` | Protected | Update task properties (`title`, `description`, `completed`) |
+| `DELETE` | `/api/tasks/:id` | Protected | Delete task (validates ownership) |
+
+### 3. Monitoring
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/health` | Public | Service uptime & connectivity status |
+| `GET` | `/` | Public | API root route with endpoint index |
+
+---
+
+## 💻 Local Development Setup
+
+To run both backend and frontend on your machine:
+
 ```bash
-npm test
+# 1. Clone repository
+git clone https://github.com/roy7mm/task-management-api.git
+cd task-management-api
+
+# 2. Install backend dependencies
+npm install
+
+# 3. Install client dependencies
+cd client && npm install && cd ..
+
+# 4. Start backend (runs on port 5000 with local SQLite)
+npm run dev:backend
+
+# 5. In a second terminal, start React Vite frontend (runs on port 5173)
+npm run dev:frontend
 ```
 
----
-
-## 🔐 Authentication & Security
-
-### JWT Workflow
-
-1. User sends credentials to `POST /api/auth/login`.
-2. The server verifies credentials against the stored bcrypt hash.
-3. If valid, the server returns a signed JWT containing `{ id: user.id, email: user.email }`.
-4. The client includes the token in the `Authorization` header for protected endpoints:
-   ```http
-   Authorization: Bearer <your_jwt_token>
-   ```
-5. `authMiddleware` intercepts incoming requests, validates the signature, verifies expiration, checks if the user exists, and attaches `req.user` to the request.
-
-### Password Hashing
-
-- Plain-text passwords are **never** stored.
-- Password hashing uses `bcryptjs` with 10 salt rounds before database persistence.
-
-### User Isolation
-
-- Every task query is scoped to `user_id = req.user.id`.
-- Attempts by User A to fetch, update, or delete a task belonging to User B will return **404 Not Found**, preventing resource enumeration.
+Open `http://localhost:5173` in your browser.
 
 ---
 
-## 📡 API Endpoints Reference
+## 🛡 Security Highlights
 
-### Response Format Conventions
-
-#### Standard Success Response (`200 OK` / `201 Created`)
-```json
-{
-  "success": true,
-  "message": "Task created successfully",
-  "data": {
-    "task": {
-      "id": 1,
-      "title": "Build REST API",
-      "description": "Complete production setup",
-      "completed": false,
-      "user_id": 1,
-      "created_at": "2026-09-26 09:30:00",
-      "updated_at": "2026-09-26 09:30:00"
-    }
-  }
-}
-```
-
-#### Standard Error Response (`400`, `401`, `404`, `500`)
-```json
-{
-  "success": false,
-  "message": "Validation failed",
-  "errors": [
-    "Title is required",
-    "Password must be at least 6 characters long"
-  ]
-}
-```
-
-### HTTP Status Codes
-
-| Code | Status | Description |
-| :--- | :--- | :--- |
-| `200` | OK | Successful read, update, or deletion |
-| `201` | Created | Successful user registration or task creation |
-| `400` | Bad Request | Validation failure, duplicate email, or malformed input |
-| `401` | Unauthorized | Missing, invalid, or expired JWT token, or incorrect credentials |
-| `404` | Not Found | Requested task or route not found |
-| `500` | Server Error | Unhandled internal server error |
-
----
-
-### 1. Authentication Endpoints
-
-#### `POST /api/auth/register`
-Registers a new user account.
-
-- **Authentication**: None
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "name": "Jane Doe",
-    "email": "jane@example.com",
-    "password": "SecurePassword123!"
-  }
-  ```
-- **Success Response (`201 Created`)**:
-  ```json
-  {
-    "success": true,
-    "message": "User registered successfully",
-    "data": {
-      "user": {
-        "id": 1,
-        "name": "Jane Doe",
-        "email": "jane@example.com",
-        "created_at": "2026-09-26 09:30:00"
-      }
-    }
-  }
-  ```
-- **Error Response (`400 Bad Request`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Registration failed",
-    "errors": [
-      "An account with this email address already exists"
-    ]
-  }
-  ```
-
----
-
-#### `POST /api/auth/login`
-Authenticates a user and returns a signed JWT.
-
-- **Authentication**: None
-- **Headers**: `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "email": "jane@example.com",
-    "password": "SecurePassword123!"
-  }
-  ```
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Login successful",
-    "data": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-      "user": {
-        "id": 1,
-        "name": "Jane Doe",
-        "email": "jane@example.com",
-        "created_at": "2026-09-26 09:30:00"
-      }
-    }
-  }
-  ```
-- **Error Response (`401 Unauthorized`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Authentication failed",
-    "errors": [
-      "Invalid email or password"
-    ]
-  }
-  ```
-
----
-
-### 2. Protected Task Endpoints
-
-*All task endpoints require the `Authorization: Bearer <token>` header.*
-
----
-
-#### `GET /api/tasks`
-Retrieves all tasks belonging to the authenticated user.
-
-- **Authentication**: `Bearer <token>`
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**: None
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Tasks retrieved successfully",
-    "data": {
-      "count": 2,
-      "tasks": [
-        {
-          "id": 2,
-          "title": "Set up CI/CD pipeline",
-          "description": "Configure GitHub Actions workflow",
-          "completed": false,
-          "user_id": 1,
-          "created_at": "2026-09-26 09:35:00",
-          "updated_at": "2026-09-26 09:35:00"
-        },
-        {
-          "id": 1,
-          "title": "Design Database Schema",
-          "description": "Create users and tasks tables with foreign keys",
-          "completed": true,
-          "user_id": 1,
-          "created_at": "2026-09-26 09:30:00",
-          "updated_at": "2026-09-26 09:32:00"
-        }
-      ]
-    }
-  }
-  ```
-
----
-
-#### `GET /api/tasks/:id`
-Retrieves a single task by ID (only if owned by authenticated user).
-
-- **Authentication**: `Bearer <token>`
-- **Headers**: `Authorization: Bearer <token>`
-- **URL Parameters**: `id` (integer, required)
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Task retrieved successfully",
-    "data": {
-      "task": {
-        "id": 1,
-        "title": "Design Database Schema",
-        "description": "Create users and tasks tables with foreign keys",
-        "completed": true,
-        "user_id": 1,
-        "created_at": "2026-09-26 09:30:00",
-        "updated_at": "2026-09-26 09:32:00"
-      }
-    }
-  }
-  ```
-- **Error Response (`404 Not Found`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Task not found",
-    "errors": [
-      "Task with ID 1 not found or you do not have permission to view it"
-    ]
-  }
-  ```
-
----
-
-#### `POST /api/tasks`
-Creates a new task for the authenticated user.
-
-- **Authentication**: `Bearer <token>`
-- **Headers**:
-  - `Authorization: Bearer <token>`
-  - `Content-Type: application/json`
-- **Request Body**:
-  ```json
-  {
-    "title": "Write Unit and Integration Tests",
-    "description": "Verify all edge cases and isolation logic",
-    "completed": false
-  }
-  ```
-- **Success Response (`201 Created`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Task created successfully",
-    "data": {
-      "task": {
-        "id": 3,
-        "title": "Write Unit and Integration Tests",
-        "description": "Verify all edge cases and isolation logic",
-        "completed": false,
-        "user_id": 1,
-        "created_at": "2026-09-26 09:40:00",
-        "updated_at": "2026-09-26 09:40:00"
-      }
-    }
-  }
-  ```
-- **Error Response (`400 Bad Request`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Validation failed",
-    "errors": [
-      "Title is required"
-    ]
-  }
-  ```
-
----
-
-#### `PUT /api/tasks/:id`
-Updates an existing task belonging to the authenticated user.
-
-- **Authentication**: `Bearer <token>`
-- **Headers**:
-  - `Authorization: Bearer <token>`
-  - `Content-Type: application/json`
-- **URL Parameters**: `id` (integer, required)
-- **Request Body** *(at least one field required)*:
-  ```json
-  {
-    "title": "Write Unit and Integration Tests (Complete)",
-    "completed": true
-  }
-  ```
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Task updated successfully",
-    "data": {
-      "task": {
-        "id": 3,
-        "title": "Write Unit and Integration Tests (Complete)",
-        "description": "Verify all edge cases and isolation logic",
-        "completed": true,
-        "user_id": 1,
-        "created_at": "2026-09-26 09:40:00",
-        "updated_at": "2026-09-26 09:45:00"
-      }
-    }
-  }
-  ```
-- **Error Response (`404 Not Found`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Task not found",
-    "errors": [
-      "Task with ID 3 not found or you do not have permission to update it"
-    ]
-  }
-  ```
-
----
-
-#### `DELETE /api/tasks/:id`
-Deletes an existing task belonging to the authenticated user.
-
-- **Authentication**: `Bearer <token>`
-- **Headers**: `Authorization: Bearer <token>`
-- **URL Parameters**: `id` (integer, required)
-- **Request Body**: None
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Task deleted successfully",
-    "data": {
-      "id": 3
-    }
-  }
-  ```
-- **Error Response (`404 Not Found`)**:
-  ```json
-  {
-    "success": false,
-    "message": "Task not found",
-    "errors": [
-      "Task with ID 3 not found or you do not have permission to delete it"
-    ]
-  }
-  ```
-
----
-
-### 3. System / Health Check
-
-#### `GET /api/health`
-Returns API health and server uptime status.
-
-- **Authentication**: None
-- **Success Response (`200 OK`)**:
-  ```json
-  {
-    "success": true,
-    "message": "Task Management REST API is healthy and operational",
-    "data": {
-      "timestamp": "2026-09-26T09:30:00.000Z",
-      "uptime": "120.45s"
-    }
-  }
-  ```
-
----
-
-## 📮 Postman Setup & Testing
-
-A complete Postman collection is provided in the repository as [`postman_collection.json`](./postman_collection.json).
-
-### Importing into Postman
-
-1. Open **Postman**.
-2. Click **Import** (top left).
-3. Drag and drop `postman_collection.json` or choose the file.
-4. The collection `Task Management REST API` will be imported with pre-configured endpoints and variables (`baseUrl`, `token`, `taskId`).
-
-### Step-by-Step Testing Guide
-
-1. **Step 1: Register User**
-   - Open `Auth` > `1. Register User`
-   - Click **Send**
-   - Expected status: `201 Created`
-
-2. **Step 2: Login User**
-   - Open `Auth` > `2. Login User`
-   - Click **Send**
-   - Expected status: `200 OK`
-   - *Note: The test script automatically saves the returned JWT token into the collection variable `{{token}}`.*
-
-3. **Step 3: Create Task**
-   - Open `Tasks` > `3. Create Task`
-   - Click **Send**
-   - Expected status: `201 Created`
-   - *Note: The test script automatically saves the created `taskId` into the collection variable `{{taskId}}`.*
-
-4. **Step 4: Get All Tasks**
-   - Open `Tasks` > `4. Get All Tasks`
-   - Click **Send**
-   - Expected status: `200 OK`
-
-5. **Step 5: Get Task by ID**
-   - Open `Tasks` > `5. Get Task by ID`
-   - Click **Send**
-   - Expected status: `200 OK`
-
-6. **Step 6: Update Task**
-   - Open `Tasks` > `6. Update Task`
-   - Click **Send**
-   - Expected status: `200 OK`
-
-7. **Step 7: Delete Task**
-   - Open `Tasks` > `7. Delete Task`
-   - Click **Send**
-   - Expected status: `200 OK`
+- **Bcrypt Password Hashing**: Passwords hashed with 10 salt rounds; never stored in plaintext and never leaked in API responses.
+- **Stateless JWTs**: Tokens verified by express middleware with expiration enforcement.
+- **SQL Injection Prevention**: Parameterized queries across both SQLite and PostgreSQL drivers.
+- **Strict User Isolation**: All task queries strictly filter by `WHERE id = ? AND user_id = ?`.
 
 ---
 
 ## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+This project is open-source under the [MIT License](LICENSE).

@@ -1,24 +1,30 @@
 {
   "name": "task-management-api",
   "version": "1.0.0",
-  "description": "Production-style Task Management REST API with Node.js, Express, SQLite, and JWT authentication",
+  "description": "Full-stack Task Management Application with Express, PostgreSQL/SQLite, JWT Auth, and React Vite Frontend",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "dev:backend": "node --watch server.js",
+    "dev:frontend": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
     "test": "node test/api.test.js"
   },
   "keywords": [
     "nodejs",
     "express",
+    "postgresql",
     "sqlite",
     "jwt",
     "bcrypt",
     "rest-api",
     "authentication",
-    "crud"
+    "crud",
+    "react",
+    "vite"
   ],
-  "author": "",
+  "author": "roy7mm",
   "license": "MIT",
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -27,6 +33,7 @@
     "express": "^4.21.2",
     "express-validator": "^7.2.1",
     "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.3",
     "sqlite3": "^5.1.7"
   }
 }

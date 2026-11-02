@@ -1,8 +1,16 @@
 # Dependencies
 node_modules/
+client/node_modules/
 
-# Environment variables
+# Production build
+client/dist/
+dist/
+
+# Environment variables (NEVER commit secrets or DB URLs)
 .env
+.env.local
+.env.*.local
+client/.env
 
 # SQLite Database files
 *.sqlite

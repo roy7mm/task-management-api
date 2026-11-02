@@ -6,7 +6,12 @@ const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 // Enable Cross-Origin Resource Sharing (CORS)
-app.use(cors());
+// Allows frontend from Vercel, Netlify, localhost, or any custom domain
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 
 // Parse incoming JSON request bodies
 app.use(express.json());
@@ -23,6 +28,7 @@ app.get('/', (req, res) => {
       documentation: '/README.md',
       apiBaseUrl: '/api',
       endpoints: {
+        health: 'GET /api/health',
         auth: {
           register: 'POST /api/auth/register',
           login: 'POST /api/auth/login'
