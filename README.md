@@ -153,10 +153,10 @@ You have two great free options:
 6. Click **Create Web Service**.
 7. Wait 2-3 minutes for the build to finish. Once live, test your backend health by visiting:
    ```
-   https://taskflow-api-xxxx.onrender.com/api/health
+   https://<your-backend>.onrender.com/api/health  (replace with your own deployed backend URL)
    ```
    *Expected response: `{"success": true, "message": "Task Management REST API is healthy..."}`*
-8. Copy your live backend URL (e.g., `https://taskflow-api-xxxx.onrender.com`).
+8. Copy your live backend URL (e.g., your own deployed backend URL).
 
 ---
 
@@ -177,9 +177,16 @@ You have two great free options:
    | `VITE_API_URL` | `https://your-backend-name.onrender.com/api` |
    *(Make sure to append `/api` to the end of your Render backend URL!)*
 5. Click **Deploy**.
-6. In ~45 seconds, Vercel will give you a public URL (e.g., `https://taskflow-client-xxxx.vercel.app`).
+6. In ~45 seconds, Vercel will give you a public URL (e.g., the Vercel URL of your deployed frontend).
 
 ---
+
+## 🔗 Live frontend demo
+
+The deployed frontend for this API is live here: https://task-management-frontend-cyan-phi.vercel.app
+Frontend repository: https://github.com/roy7mm/task-management-frontend
+
+> Note: there is no public deployed backend URL published in this repo yet. Deploy the backend (steps below) and point the frontend's `VITE_API_URL` at your own backend.
 
 ## 🧪 Live Site End-to-End Verification Checklist
 
